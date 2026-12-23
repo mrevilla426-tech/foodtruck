@@ -301,6 +301,26 @@ dialog .card{background:#fffaf0;border:3px solid #a82614}
 #login button.alt{background:#fffaf0;color:#2c0a08;border-color:#a82614}
 #login .err{color:#b00020;font-weight:800;min-height:22px;margin-top:8px;text-align:center}
 #salir{background:none;border:0;color:inherit;opacity:.8;font:inherit;text-decoration:underline;cursor:pointer;margin-left:8px}
+
+/* ===== botones grandes y fáciles de ver ===== */
+.ptile .qty{z-index:3;min-width:60px;height:60px;font-size:34px;top:8px;right:8px;border:4px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.55);background:#c8351b;color:#fff}
+.ptile.sel img{filter:drop-shadow(0 0 3px #f6b830) drop-shadow(0 0 12px #f6b830)}
+.plist{grid-template-columns:1fr;gap:16px}
+@media (min-width:1000px){.plist{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pbtn{min-height:140px;padding:16px 22px;gap:20px;border-width:5px;border-radius:24px}
+.pbtn b{min-width:0}
+.pbtn .pr{white-space:nowrap}
+.pbtn b{font-size:31px;line-height:1.1}
+.pbtn .pr{font-size:34px;padding:6px 20px}
+.pbtn .qty{min-width:64px;height:64px;font-size:36px;top:-16px;right:-8px;border:4px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.55);z-index:2}
+.pbtn.sel{background:#fff0b3;border-color:#7d160a}
+.ptitle{font-size:36px}
+.toast{font-size:24px;font-weight:800;padding:16px 26px;bottom:150px;background:#2c0a08;color:#fff;border:3px solid #f6b830}
+nav button{font-size:16px;font-weight:700;min-height:72px}
+nav button svg{width:30px;height:30px}
+.tkbar b{font-size:26px}
+.tkbar .btn.sm{font-size:24px;min-height:64px;padding:8px 20px}
+@media (min-width:1000px){.toast{bottom:90px}}
 </style>
 </head>
 <body>
@@ -495,7 +515,8 @@ function renderNav(){const n=$("#nav");n.replaceChildren(...TABS.map(([k,t])=>h(
 
 function splitK(k){return k.split("||");}
 function priceOf(p){return MENU.find(x=>x[0]===p)[1];}
-function addItem(p,o){const k=o?p+"||"+o:p;ticket[k]=(ticket[k]||0)+1;render();}
+function avisoAgr(p){toast("✔ "+p+" agregado · llevas "+cantProd(p));}
+function addItem(p,o){const k=o?p+"||"+o:p;ticket[k]=(ticket[k]||0)+1;render();avisoAgr(p);}
 function pedirOpcion(p){
   const d=$("#dlg");d.classList.add("pstyle");
   d.replaceChildren(h("h2",{style:"margin-top:0"},p),h("p",{class:"muted"},OPC_TXT[p]||"¿En qué salsa?"),
@@ -523,7 +544,7 @@ function pedirConfig(p){
         const label=tipo==="alas"?(sel.s.length?sel.s.join(" + "):"Natural"+(sel.d?", deep "+sel.d:"")):(sel.c.length?sel.c.join(" + "):"Natural");
         const k=p+"||"+label;cfgT[k]={s:sel.s.slice(),d:sel.d,c:sel.c.slice()};ticket[k]=(ticket[k]||0)+1;
         sel.ex.forEach(x=>{const e="Deep extra||"+x;ticket[e]=(ticket[e]||0)+1;});
-        d.close();render();}},"Agregar")));
+        d.close();render();avisoAgr(p);}},"Agregar")));
     d.replaceChildren(...kids);
   }
   draw();d.showModal();
@@ -644,7 +665,7 @@ function pedirSin(p){
       const label=ps.join(" · ");
       const k=label?p+"||"+label:p;
       if(sel.length||ch)cfgT[k]={s:[],d:"",c:[],x:sel.map(x=>ingN(p,x)),ch};
-      ticket[k]=(ticket[k]||0)+1;d.close();render();}},ps.length?"Agregar: "+ps.join(" · "):"Agregar completa");
+      ticket[k]=(ticket[k]||0)+1;d.close();render();avisoAgr(p);}},ps.length?"Agregar: "+ps.join(" · "):"Agregar completa");
     const nodos=[h("h2",{style:"margin-top:0"},p)];
     const lst=sinList(p);
     if(lst.length)nodos.push(h("label",{style:"color:var(--ink);font-weight:700"},"¿Qué NO quiere el cliente?"),
@@ -662,7 +683,7 @@ function menuPrincipal(){
   return h("div",{class:"poster"},
     h("img",{class:"pbanner top",src:POSTER.top,alt:""}),
     h("div",{class:"pgrid"},CATS.map(c=>{const uno=c.ps.length===1,p0=c.ps[0],cn=c.ps.reduce((s,p)=>s+cantProd(p),0);
-      return h("button",{class:"ptile",title:c.n,onclick:()=>{if(uno)elegirProd(p0);else{menuCat=c.n;render();}}},
+      return h("button",{class:"ptile"+(cn?" sel":""),title:c.n,onclick:()=>{if(uno)elegirProd(p0);else{menuCat=c.n;render();}}},
         cn?h("span",{class:"qty"},cn):null,h("img",{src:POSTER[c.n],alt:""}),h("span",{class:"pl"},c.n));})),
     h("img",{class:"pbanner bot",src:POSTER.bot,alt:""}));
 }
@@ -672,8 +693,8 @@ function menuSub(){
   return h("div",{},
     h("button",{class:"btn alt volver",onclick:()=>{menuCat=null;render();}},"‹ Volver al menú"),
     h("div",{class:"poster sub"},h("div",{class:"ptitle"},c.n),
-      h("div",{class:"plist"},c.ps.map(p=>h("button",{class:"pbtn",onclick:()=>elegirProd(p)},
-        cantProd(p)?h("span",{class:"qty"},cantProd(p)):null,h("span",{class:"ib"},ico(p,52)),h("b",{},p),h("span",{class:"pr"},money(priceOf(p))))))));
+      h("div",{class:"plist"},c.ps.map(p=>h("button",{class:"pbtn"+(cantProd(p)?" sel":""),onclick:()=>elegirProd(p)},
+        cantProd(p)?h("span",{class:"qty"},cantProd(p)):null,h("span",{class:"ib"},ico(p,84)),h("b",{},p),h("span",{class:"pr"},money(priceOf(p))))))));
 }
 function vVender(){
   const total=totalTicket();
