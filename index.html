@@ -599,9 +599,10 @@ function itemsDeTicket(){return Object.entries(ticket).map(([k,q])=>{const [p,o]
 function sigNum(){return Math.max(0,...movs.filter(m=>(m.tipo==="venta"||m.tipo==="pedido")&&m.fecha>=lunes()).map(m=>m.num||0))+1;}
 async function enviarCocina(){
   const items=itemsDeTicket();if(!items.length)return;
+  const w=ventanaImp();
   const mv={tipo:"pedido",items,num:sigNum()};if(nombre.trim())mv.nombre=nombre.trim();
   ticket={};envioOn=false;envioMonto="";propio=false;cortesia=false;nombre="";recibido="";
-  tkAbierto=false;await addMov(mv);toast("Pedido #"+mv.num+" enviado a cocina");mostrarComanda(mv);imprimirComanda(mv);
+  tkAbierto=false;await addMov(mv);toast("Pedido #"+mv.num+" enviado a cocina");mostrarComanda(mv);imprimirComanda(mv,w);
 }
 function editarAbierto(m){
   if(Object.keys(ticket).length&&!editId){toast("Primero envía o limpia el pedido nuevo");return;}
@@ -613,19 +614,21 @@ function cancelarEdicion(){ticket={};nombre="";editId=null;vistaPanel="abiertos"
 async function guardarEdicion(){
   const m0=movs.find(x=>x.id===editId);if(!m0){cancelarEdicion();return;}
   const items=itemsDeTicket();if(!items.length){toast("El pedido no tiene productos. Si lo quieres quitar, cancélalo.");return;}
+  const w=ventanaImp();
   const m=Object.assign({},m0,{items,nombre:nombre.trim(),editado:true});
   movs=movs.map(x=>x.id===m.id?m:x);
   ticket={};nombre="";editId=null;abiertoId=null;vistaPanel="abiertos";tkAbierto=false;
-  render();toast("Pedido #"+m.num+" actualizado");mostrarComanda(m);imprimirComanda(m);
+  render();toast("Pedido #"+m.num+" actualizado");mostrarComanda(m);imprimirComanda(m,w);
   if(db){const ref=db.collection("movs").doc(m.id);const lim=p=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error("tiempo")),8000))]);
     try{await lim(ref.update({items:m.items,nombre:m.nombre,editado:true}));}catch(e){try{await lim(ref.set(JSON.parse(JSON.stringify(m))));}catch(e2){setSync("No se pudo guardar el cambio. Avísame.");}}}
 }
 async function cobrarAbierto(id){
   const m0=movs.find(x=>x.id===id);if(!m0)return;
+  const w=ventanaImp();
   const m=Object.assign({},m0);
   const envio=envioOn?(Number(envioMonto)||0):0,total=totalPedido(m)+envio;
   let rec=null;
-  if(pago==="Efectivo"&&recibido!==""){rec=recibido==="exacto"?total:Number(recibido);if(!(rec>=total)){toast("El billete es menor al total");return;}}
+  if(pago==="Efectivo"&&recibido!==""){rec=recibido==="exacto"?total:Number(recibido);if(!(rec>=total)){toast("El billete es menor al total");if(w)try{w.close()}catch(e){}return;}}
   const upd={tipo:"venta",pago,tsCobro:Date.now()};
   if(envio>0)upd.envio=envio;
   if(pago==="Transferencia")upd.confirmada=false;
@@ -634,7 +637,7 @@ async function cobrarAbierto(id){
   envioOn=false;envioMonto="";recibido="";abiertoId=null;cancelId=null;vistaPanel=abiertos().length?"abiertos":"nuevo";
   render();
   toast("Pedido #"+m.num+" cobrado: "+money(total));
-  mostrarTicket(m);
+  mostrarTicket(m);imprimirTicket(m,w);
   if(db){
     const ref=db.collection("movs").doc(m.id);
     const lim=p=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error("tiempo")),8000))]);
@@ -792,6 +795,7 @@ function cambioTxt(){
 }
 function totalTicket(){return Object.entries(ticket).reduce((s,[k,q])=>s+q*priceOf(splitK(k)[0]),0)+(envioOn&&!propio?(Number(envioMonto)||0):0);}
 async function cobrar(){
+  const w=propio?null:ventanaImp();
   const items=Object.entries(ticket).map(([k,q])=>{const [p,o]=splitK(k);const it={p,q,precio:priceOf(p)};if(o)it.o=o;if(p==="Boneless por kilo"||p==="Boneless 1/2 kg"){const f=prepCambio();if(f)it.bk=viejasBone()>=(p==="Boneless por kilo"?3:1.5)?3:4;}const c=cfgT[k];if(c){if(c.s.length)it.s=c.s;if(c.d)it.d=c.d;if(c.c.length)it.c=c.c;if(c.x&&c.x.length)it.x=c.x;if(c.ch)it.ch=c.ch;}return it;});
   if(propio){const cz=cortesia;paso="lista";ticket={};propio=false;cortesia=false;envioOn=false;envioMonto="";const mv={tipo:"consumo",items};if(cz)mv.cortesia=true;await addMov(mv);toast(cz?"Cortesía registrada":"Consumo propio registrado");return;}
   const envio=envioOn?(Number(envioMonto)||0):0;
@@ -799,7 +803,7 @@ async function cobrar(){
   ticket={};envioOn=false;envioMonto="";paso="lista";
   let rec=null;
   if(pago==="Efectivo"&&recibido!==""){rec=recibido==="exacto"?total:Number(recibido);
-    if(!(rec>=total)){toast("El billete es menor al total");return;}}
+    if(!(rec>=total)){toast("El billete es menor al total");if(w)try{w.close()}catch(e){}return;}}
   const num=Math.max(0,...movs.filter(m=>m.tipo==="venta"&&m.fecha>=lunes()).map(m=>m.num||0))+1;
   const mv={tipo:"venta",items,pago,num};if(envio>0)mv.envio=envio;
   if(nombre.trim())mv.nombre=nombre.trim();
@@ -808,7 +812,7 @@ async function cobrar(){
   recibido="";
   nombre="";
   await addMov(mv);toast("Pedido #"+num+" guardado: "+money(total));
-  mostrarTicket(mv);
+  mostrarTicket(mv);imprimirTicket(mv,w);
 }
 
 function vResumen(){
@@ -900,7 +904,7 @@ function ticketTexto(m){
   L.push("-".repeat(W),ctr(negocio.leyenda),ctr("Pedido #"+(m.num||"")+" "+m.fecha+" "+hora),"","");
   return L.join("\n");
 }
-let _logoBN=null;
+let _logoBN=null,_logoSync="";
 function logoBN(){ // logo del menú convertido a blanco y negro puro (para impresora térmica)
   if(_logoBN)return _logoBN;
   _logoBN=new Promise(res=>{try{
@@ -910,14 +914,14 @@ function logoBN(){ // logo del menú convertido a blanco y negro puro (para impr
       const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,W,H);x.drawImage(im,0,0,W,H);
       const d=x.getImageData(0,0,W,H),px=d.data;
       for(let i=0;i<px.length;i+=4){const l=.299*px[i]+.587*px[i+1]+.114*px[i+2],v=l>150?255:0;px[i]=px[i+1]=px[i+2]=v;px[i+3]=255;}
-      x.putImageData(d,0,0);res(c.toDataURL("image/png"));
+      x.putImageData(d,0,0);_logoSync=c.toDataURL("image/png");res(_logoSync);
     }catch(e){res("");}};
     im.onerror=()=>res("");
     im.src=POSTER.top;
   }catch(e){res("");}});
   return _logoBN;
 }
-function ticketHTML(m,logo){
+function ticketHTML(m,logo,dos){
   const sub=m.items.reduce((a,i)=>a+i.q*i.precio,0),tot=sub+(m.envio||0),art=m.items.reduce((a,i)=>a+i.q,0);
   const hora=m.ts?new Date(m.ts).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"}):"";
   const row=(a,b,cls)=>'<div class="r'+(cls?" "+cls:"")+'"><span>'+esc(a)+'</span><span>'+esc(b)+'</span></div>';
@@ -941,7 +945,9 @@ function ticketHTML(m,logo){
    +row("Forma de pago",m.pago||"")+(m.recibido!=null?row("Recibido",money(m.recibido))+row("CAMBIO",money(m.cambio),"chg"):'')
    +(m.pago==="Transferencia"?'<div class="c">'+(m.confirmada?"Transferencia confirmada":"Transferencia por confirmar")+'</div>':'')
    +'<div class="hr"></div><div class="ley">'+esc(negocio.leyenda||"")+'</div><div class="fin">Pedido #'+esc(m.num||"")+' · '+esc(m.fecha)+' '+esc(hora)+'</div><div style="height:14mm"></div>';
-  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedido #'+esc(m.num||"")+'</title><style>'+css+'</style></head><body>'+body+'<script>window.addEventListener("load",function(){setTimeout(function(){try{window.print();}catch(e){}},400);});<\/script></body></html>';
+  const body1=body;
+  const body2=dos?'<div style="break-after:page;page-break-after:always"></div><div class="c" style="font-size:16px;font-weight:900;border:3px solid #000;padding:3px;margin-bottom:6px">COPIA NEGOCIO · RESPALDO</div>'+body1:'';
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedido #'+esc(m.num||"")+'</title><style>'+css+'</style></head><body>'+body1+body2+'<script>window.addEventListener("afterprint",function(){setTimeout(function(){try{window.close();}catch(e){}},400);});window.addEventListener("load",function(){setTimeout(function(){try{window.print();}catch(e){}},400);});<\/script></body></html>';
 }
 async function guardarTicket(m){
   if(!downloads){toast("Guardar archivos no está disponible aquí");return;}
@@ -987,7 +993,7 @@ function comandaHTML(m){
    +row("Pago",m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):"POR COBRAR","pay")
    +(m.recibido!=null?row("Recibido / Cambio",money(m.recibido)+" / "+money(m.cambio),"pay"):'')
    +'<div style="height:14mm"></div>';
-  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comanda #'+esc(m.num||"")+'</title><style>'+css+'</style></head><body>'+body+'<script>window.addEventListener("load",function(){setTimeout(function(){try{window.print();}catch(e){}},300);});<\/script></body></html>';
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comanda #'+esc(m.num||"")+'</title><style>'+css+'</style></head><body>'+body+'<script>window.addEventListener("afterprint",function(){setTimeout(function(){try{window.close();}catch(e){}},400);});window.addEventListener("load",function(){setTimeout(function(){try{window.print();}catch(e){}},300);});<\/script></body></html>';
 }
 function imprimirHTML(html){ // imprime directo, sin abrir otra pestaña
   try{
@@ -999,7 +1005,13 @@ function imprimirHTML(html){ // imprime directo, sin abrir otra pestaña
     document.body.appendChild(f);
   }catch(e){toast("No se pudo imprimir; usa Guardar para imprimir");}
 }
-function imprimirComanda(m){imprimirHTML(comandaHTML(m));}
+function ventanaImp(){try{return window.open("","_blank");}catch(e){return null;}}
+function imprimirEn(w,html){
+  if(w&&!w.closed){try{w.document.open();w.document.write(html);w.document.close();return;}catch(e){}}
+  imprimirHTML(html);
+}
+function imprimirComanda(m,w){imprimirEn(w,comandaHTML(m));}
+function imprimirTicket(m,w){imprimirEn(w,ticketHTML(m,_logoSync,true));}
 async function guardarComanda(m){
   if(!downloads){toast("Guardar archivos no está disponible aquí");return;}
   try{await downloads.save({filename:"comanda-"+(m.num||"x")+".html",data:comandaHTML(m)});toast("Comanda guardada. Ábrela para imprimir");}
