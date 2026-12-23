@@ -330,6 +330,8 @@ nav button svg{width:30px;height:30px}
 .btn.alt.volver,.btn.alt.volver *{color:#2c0a08!important}
 #main .ticket .card,#main .ticket .card *{color:#2c0a08}
 #main .ticket .card .neg{color:#b3261e}
+.ptile,.pbtn{isolation:isolate}
+.ticket{z-index:30}
 </style>
 </head>
 <body>
@@ -599,7 +601,7 @@ async function enviarCocina(){
   const items=itemsDeTicket();if(!items.length)return;
   const mv={tipo:"pedido",items,num:sigNum()};if(nombre.trim())mv.nombre=nombre.trim();
   ticket={};envioOn=false;envioMonto="";propio=false;cortesia=false;nombre="";recibido="";
-  tkAbierto=false;await addMov(mv);toast("Pedido #"+mv.num+" enviado a cocina");mostrarComanda(mv);
+  tkAbierto=false;await addMov(mv);toast("Pedido #"+mv.num+" enviado a cocina");mostrarComanda(mv);imprimirComanda(mv);
 }
 function editarAbierto(m){
   if(Object.keys(ticket).length&&!editId){toast("Primero envía o limpia el pedido nuevo");return;}
@@ -614,7 +616,7 @@ async function guardarEdicion(){
   const m=Object.assign({},m0,{items,nombre:nombre.trim(),editado:true});
   movs=movs.map(x=>x.id===m.id?m:x);
   ticket={};nombre="";editId=null;abiertoId=null;vistaPanel="abiertos";tkAbierto=false;
-  render();toast("Pedido #"+m.num+" actualizado");mostrarComanda(m);
+  render();toast("Pedido #"+m.num+" actualizado");mostrarComanda(m);imprimirComanda(m);
   if(db){const ref=db.collection("movs").doc(m.id);const lim=p=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error("tiempo")),8000))]);
     try{await lim(ref.update({items:m.items,nombre:m.nombre,editado:true}));}catch(e){try{await lim(ref.set(JSON.parse(JSON.stringify(m))));}catch(e2){setSync("No se pudo guardar el cambio. Avísame.");}}}
 }
@@ -987,6 +989,17 @@ function comandaHTML(m){
    +'<div style="height:14mm"></div>';
   return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comanda #'+esc(m.num||"")+'</title><style>'+css+'</style></head><body>'+body+'<script>window.addEventListener("load",function(){setTimeout(function(){try{window.print();}catch(e){}},300);});<\/script></body></html>';
 }
+function imprimirHTML(html){ // imprime directo, sin abrir otra pestaña
+  try{
+    const old=document.getElementById("pfrm");if(old)old.remove();
+    const f=document.createElement("iframe");f.id="pfrm";f.setAttribute("aria-hidden","true");
+    f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    f.srcdoc=html.replace(/<script>[\s\S]*?<\/script>/g,"");
+    f.onload=()=>{setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){toast("No se pudo imprimir; usa Guardar para imprimir");}},350);};
+    document.body.appendChild(f);
+  }catch(e){toast("No se pudo imprimir; usa Guardar para imprimir");}
+}
+function imprimirComanda(m){imprimirHTML(comandaHTML(m));}
 async function guardarComanda(m){
   if(!downloads){toast("Guardar archivos no está disponible aquí");return;}
   try{await downloads.save({filename:"comanda-"+(m.num||"x")+".html",data:comandaHTML(m)});toast("Comanda guardada. Ábrela para imprimir");}
