@@ -59,7 +59,7 @@ label{display:block;font-weight:700;margin:10px 0 4px}
 <script>
 "use strict";
 /* ===== Ajustes: cambia aquí horario, teléfono y precios ===== */
-const CFG={api:"https://pedidos-alas.mrevilla426.workers.dev",/* dirección de tu servidor en Cloudflare */tel:"528445602689",dias:[4,5,6,0],abre:"19:00",cierra:"23:00",minutos:25};
+const CFG={api:"https://pedidos-alas.mrevilla426.workers.dev",/* dirección de tu servidor en Cloudflare */tel:"528445602689",dias:[4,5,6,0],abre:"20:00",cierra:"23:30",minutos:30,cerrado:["12-24","12-25","12-31","01-01"]};
 const SAUCES=["Búfalo","BBQ","Mango habanero","Limón pepper"],DEEPS=["Ranch","Búfalo","BBQ","Mango habanero"];
 const HD=["Cebolla","Tomate","Catsup","Mayonesa","Mostaza","Búfalo","BBQ","Chiles","Tocino","Dorito"];
 const P=[
@@ -179,7 +179,27 @@ function loop(cv){cancelAnimationFrame(raf);const still=matchMedia("(prefers-red
   const f=()=>{if(!$("#dp").open)return;if(view.auto&&!still)view.rot+=.008;view.open+=(view.target-view.open)*.12;draw(cv);raf=requestAnimationFrame(f);};raf=requestAnimationFrame(f);}
 
 /* ===== Ficha del producto ===== */
+/* ===== Existencias y número de pedido ===== */
+let disp={};
+const cargarDisp=()=>CFG.api?fetch(CFG.api+"/disponible").then(r=>r.json()).then(j=>{disp=j.q||{};}).catch(()=>{}):Promise.resolve();
+const hayMas=n=>disp[n]===undefined||cart.reduce((s,i)=>s+(i.data&&i.data.n===n?i.q:0),0)<disp[n];
+function agotado(n){
+  const d=h("dialog",{},h("h2",{},"Uupss, se agotó el producto"),n?h("p",{class:"hint"},n):null,h("button",{class:"btn",onclick:()=>{d.close();d.remove();}},"Entendido"));
+  document.body.append(d);d.showModal();
+}
+function verNumero(folio,intentos){
+  const a=$("#aviso");a.hidden=false;
+  fetch(CFG.api+"/estado?folio="+encodeURIComponent(folio)).then(r=>r.json()).then(j=>{
+    if(!j.listo)throw 0;
+    a.replaceChildren(h("span",{},"✅ Pago recibido. Tu pedido es"),h("b",{style:"display:block;font-size:44px;line-height:1.2"},"#"+j.num),
+      h("span",{style:"display:block"},j.nombre+" · "+j.hora),h("small",{style:"display:block"},"Muestra este número al recoger."));
+  }).catch(()=>{
+    if(intentos<40){a.textContent="Confirmando tu pago…";setTimeout(()=>verNumero(folio,intentos+1),3000);}
+    else a.textContent="Aún no vemos tu pago confirmado. Vuelve a abrir esta página en unos minutos o escríbenos por WhatsApp.";
+  });
+}
 function openProduct(prod){
+  if(!hayMas(prod.n)){agotado(prod.n);return;}
   const o={sin:[],salsas:[],deep:"",extra:[],papas:[],chiles:"",q:1};
   const d=$("#dp"),alas=prod.t==="bone"||prod.t==="wing",cv=h("canvas",{"aria-label":"Modelo giratorio de "+prod.n}),opts=h("div"),foot=h("div");
   view={rot:.5,tilt:.55,open:0,target:0,auto:true};
@@ -231,11 +251,10 @@ const hhmm=m=>{const H=m/60|0;return((H+11)%12+1)+":"+String(m%60).padStart(2,"0
 function slots(){
   const out=[],now=new Date();
   for(let i=0;i<8&&out.length<40;i++){
-    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);if(!CFG.dias.includes(d.getDay()))continue;
+    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);if(!CFG.dias.includes(d.getDay())||CFG.cerrado.includes(String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")))continue;
     const min=i?0:now.getHours()*60+now.getMinutes()+CFG.minutos;
     const day=i===0?"Hoy":d.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"short"});
-    if(i===0&&min>=mins(CFG.abre)&&min<=mins(CFG.cierra))out.push("Hoy · lo antes posible (aprox. "+CFG.minutos+" min)");
-    for(let m=mins(CFG.abre);m<=mins(CFG.cierra);m+=15)if(m>=min)out.push(day+" · "+hhmm(m));
+    for(let m=mins(CFG.abre)+30;m<=mins(CFG.cierra);m+=30)if(m>=min)out.push(day+" · "+hhmm(m));
   }
   return out;
 }
@@ -248,7 +267,7 @@ function openCart(){
     if(!cart.length){d.close();return;}
     lista.replaceChildren(...cart.map((i,ix)=>h("div",{class:"row"},h("div",{class:"l"},h("b",{},i.n),h("small",{},i.o)),
       h("button",{class:"q","aria-label":"Quitar uno",onclick:()=>{if(--i.q<1)cart.splice(ix,1);save();out.replaceChildren();paint();}},"−"),h("b",{},i.q),
-      h("button",{class:"q","aria-label":"Agregar uno",onclick:()=>{i.q++;save();out.replaceChildren();paint();}},"+"),h("b",{},money(i.p*i.q)))),
+      h("button",{class:"q","aria-label":"Agregar uno",onclick:()=>{if(i.data&&!hayMas(i.data.n)){agotado(i.data.n);return;}i.q++;save();out.replaceChildren();paint();}},"+"),h("b",{},money(i.p*i.q)))),
       h("h2",{style:"margin-top:10px"},"Total "+money(total())));
     pg.replaceChildren(...(CFG.api?[h("button",{class:"chip","aria-pressed":"true"},"Tarjeta o transferencia")]:[h("button",{class:"chip","aria-pressed":"true"},pago),
       h("button",{class:"chip",disabled:true,style:"opacity:.5"},"Tarjeta (próximamente)")]));
@@ -257,7 +276,9 @@ function openCart(){
     out.replaceChildren(h("p",{class:"hint"},"Preparando tu pago…"));
     try{
       const r=await fetch(CFG.api+"/pedido",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nombre:nom.value,hora:sel.value,cart:cart.map(i=>({...i.data,q:i.q}))})});
-      const j=await r.json();if(!r.ok||!j.url)throw 0;
+      const j=await r.json();if(j.agotado){await cargarDisp();out.replaceChildren();agotado(j.agotado.join(", "));return;}
+      if(!r.ok||!j.url)throw 0;
+      try{localStorage.setItem("alas-pedido",JSON.stringify({folio:j.folio,ts:Date.now()}));}catch(e){}
       out.replaceChildren(h("a",{class:"btn",href:j.url},"Pagar "+money(j.total)+" en Mercado Pago"),h("p",{class:"hint"},"Tu número de pedido: "+j.folio));
     }catch(e){out.replaceChildren(h("p",{class:"err"},"No se pudo abrir el pago. Intenta de nuevo o escríbenos por WhatsApp."));}
   }
@@ -297,6 +318,11 @@ const label=p=>/platillo/.test(p.n)?"Orden":/1\/2/.test(p.n)?"1/2 kilo":/kilo/.t
 const vuelta=new URLSearchParams(location.search).get("pago");
 if(vuelta){const a=$("#aviso");a.hidden=false;a.textContent={ok:"✅ ¡Pago recibido! Tu pedido ya va al camión.",pendiente:"Tu pago está en proceso. Lo preparamos en cuanto se acredite.",error:"El pago no se completó. Puedes intentar de nuevo."}[vuelta]||"";
   if(vuelta==="ok"){cart=[];}}
+let ultimo=null;try{ultimo=JSON.parse(localStorage.getItem("alas-pedido"));}catch(e){}
+const folioVuelta=new URLSearchParams(location.search).get("folio")||(ultimo&&ultimo.folio);
+if(CFG.api&&folioVuelta&&(vuelta==="ok"||vuelta==="pendiente"))verNumero(folioVuelta,0);
+else if(CFG.api&&!vuelta&&ultimo&&Date.now()-ultimo.ts<432e5){fetch(CFG.api+"/estado?folio="+encodeURIComponent(ultimo.folio)).then(r=>r.json()).then(j=>{if(j.listo)verNumero(ultimo.folio,0);}).catch(()=>{});}
+cargarDisp();setInterval(cargarDisp,60000);
 $("#ver").onclick=openCart;save();
 </script>
 </body>
