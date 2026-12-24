@@ -596,7 +596,7 @@ function faltantesTicket(){
   return out;
 }
 function itemsDeTicket(){return Object.entries(ticket).map(([k,q])=>{const [p,o]=splitK(k);const it={p,q,precio:priceOf(p)};if(o)it.o=o;if(p==="Boneless por kilo"||p==="Boneless 1/2 kg"){const f=prepCambio();if(f)it.bk=viejasBone()>=(p==="Boneless por kilo"?3:1.5)?3:4;}const c=cfgT[k];if(c){if(c.s.length)it.s=c.s;if(c.d)it.d=c.d;if(c.c.length)it.c=c.c;if(c.x&&c.x.length)it.x=c.x;if(c.ch)it.ch=c.ch;}return it;});}
-function sigNum(){return Math.max(0,...movs.filter(m=>(m.tipo==="venta"||m.tipo==="pedido")&&m.fecha>=lunes()).map(m=>m.num||0))+1;}
+function sigNum(){return Math.max(0,...movs.filter(m=>(m.tipo==="venta"||m.tipo==="pedido")&&(m.fechaPago||m.fecha)>=lunes()).map(m=>parseInt(m.num)||0))+1;}
 async function enviarCocina(){
   const items=itemsDeTicket();if(!items.length)return;
   const w=ventanaImp();
@@ -630,13 +630,14 @@ async function cobrarAbierto(id){
   let rec=null;
   if(pago==="Efectivo"&&recibido!==""){rec=recibido==="exacto"?total:Number(recibido);if(!(rec>=total)){toast("El billete es menor al total");if(w)try{w.close()}catch(e){}return;}}
   const upd={tipo:"venta",pago,tsCobro:Date.now()};
+  if(m.web){upd.fechaPago=m.fecha;upd.fecha=hoy();}
   if(envio>0)upd.envio=envio;
   if(pago==="Transferencia")upd.confirmada=false;
   if(rec!==null){upd.recibido=rec;upd.cambio=rec-total;}
   tkAbierto=false;Object.assign(m,upd);movs=movs.map(x=>x.id===id?m:x);
   envioOn=false;envioMonto="";recibido="";abiertoId=null;cancelId=null;vistaPanel=abiertos().length?"abiertos":"nuevo";
   render();
-  toast("Pedido #"+m.num+" cobrado: "+money(total));
+  toast("Pedido #"+m.num+(m.web?" entregado (pagado en línea)":" cobrado: "+money(total)));
   mostrarTicket(m);imprimirTicket(m,w);
   if(db){
     const ref=db.collection("movs").doc(m.id);
@@ -731,10 +732,12 @@ function vVender(){
       editId?h("div",{style:"font-weight:800;margin-bottom:6px"},"Editando pedido #"+((movs.find(x=>x.id===editId)||{}).num||"")):null,
         h("div",{class:"row",style:"align-items:center"},h("div",{class:"l"},h("b",{style:"font-size:20px"},"#"+m.num+(m.nombre?" · "+m.nombre:"")),h("div",{class:"muted",style:"font-size:13px"},m.items.map(nmItem).join(", "))),
           h("button",{class:"btn alt sm",onclick:()=>{abiertoId=null;render();}},"← Pedidos")),
+        ...(m.web?[h("div",{style:"background:#e7f6e9;color:#14601f;border-radius:10px;padding:10px;margin:10px 0;font-weight:800;text-align:center"},"✅ Ya pagado en línea: "+money(tp)+". No cobrar."),
+          h("button",{id:"btn-entregar",class:"btn full",onclick:async()=>{pago="Tarjeta";envioOn=false;envioMonto="";recibido="";try{await cobrarAbierto(m.id);}catch(e){toast("Error al entregar: "+(e&&e.message||e));}pago="Efectivo";}},"Entregar pedido")]:[
         ...bloquePago(),
-        h("button",{id:"btn-cobrar",class:"btn full",style:"margin-top:8px",onclick:async()=>{try{await cobrarAbierto(m.id);}catch(e){toast("Error al cobrar: "+(e&&e.message||e));}}},(()=>{const tt=tp+(envioOn?(Number(envioMonto)||0):0);const rr=recibido==="exacto"?tt:Number(recibido);return (pago==="Efectivo"&&recibido!==""&&!(rr>=tt))?"Falta dinero: "+money(tt-rr)+" (cambia el monto)":"Cobrar "+money(tt);})()),
+        h("button",{id:"btn-cobrar",class:"btn full",style:"margin-top:8px",onclick:async()=>{try{await cobrarAbierto(m.id);}catch(e){toast("Error al cobrar: "+(e&&e.message||e));}}},(()=>{const tt=tp+(envioOn?(Number(envioMonto)||0):0);const rr=recibido==="exacto"?tt:Number(recibido);return (pago==="Efectivo"&&recibido!==""&&!(rr>=tt))?"Falta dinero: "+money(tt-rr)+" (cambia el monto)":"Cobrar "+money(tt);})())]),
         h("div",{style:"display:flex;gap:8px;margin-top:8px"},
-          h("button",{class:"btn alt full",onclick:()=>editarAbierto(m)},"Editar"),
+          m.web?null:h("button",{class:"btn alt full",onclick:()=>editarAbierto(m)},"Editar"),
           h("button",{class:"btn alt full",onclick:()=>mostrarComanda(m)},"Comanda"),
           h("button",{class:"btn alt full",style:cancelId===m.id?"background:var(--neg,#c0392b);color:#fff":"",onclick:()=>{if(cancelId===m.id){cancelId=null;abiertoId=null;delMov(m.id);toast("Pedido #"+m.num+" cancelado");}else{cancelId=m.id;render();}}},cancelId===m.id?"¿Seguro? Toca otra vez":"Cancelar pedido")));
     }else{
@@ -742,6 +745,7 @@ function vVender(){
         return h("button",{class:"btn alt full",style:"display:flex;justify-content:space-between;align-items:center;text-align:left;margin-bottom:8px;gap:10px",onclick:()=>{abiertoId=m.id;pago="Efectivo";recibido="";envioOn=false;envioMonto="";cancelId=null;render();}},
           h("span",{},h("b",{style:"font-size:18px"},"#"+m.num+(m.nombre?" · "+m.nombre:"")),h("br"),h("small",{},m.items.reduce((x,i)=>x+i.q,0)+" productos · hace "+min+" min")),
           h("b",{style:"font-size:18px"},money(totalPedido(m))));})):h("p",{class:"muted"},"No hay pedidos abiertos.");
+      cuerpo=h("div",{},cuerpo,h("button",{id:"btn-auto",class:"btn alt full","aria-pressed":String(autoOn()),style:"margin-top:8px",onclick:alternarAuto},autoOn()?"🖨️ Comandas en línea: se imprimen aquí ✓":"🖨️ Imprimir comandas en línea en este equipo"));
     }
   }else if(n||editId){
     const cuenta=Object.values(ticket).reduce((x,y)=>x+y,0);
@@ -804,7 +808,7 @@ async function cobrar(){
   let rec=null;
   if(pago==="Efectivo"&&recibido!==""){rec=recibido==="exacto"?total:Number(recibido);
     if(!(rec>=total)){toast("El billete es menor al total");if(w)try{w.close()}catch(e){}return;}}
-  const num=Math.max(0,...movs.filter(m=>m.tipo==="venta"&&m.fecha>=lunes()).map(m=>m.num||0))+1;
+  const num=Math.max(0,...movs.filter(m=>m.tipo==="venta"&&(m.fechaPago||m.fecha)>=lunes()).map(m=>parseInt(m.num)||0))+1;
   const mv={tipo:"venta",items,pago,num};if(envio>0)mv.envio=envio;
   if(nombre.trim())mv.nombre=nombre.trim();
   if(pago==="Transferencia")mv.confirmada=false;
@@ -966,7 +970,7 @@ function comandaTexto(m){
     for(const i of its){L.push("[ ] "+i.q+" x "+i.p);if(i.o)L.push("      > "+i.o);}
     L.push("");
   }
-  L.push("=".repeat(W),lr("TOTAL",money(tot)),lr("Pago",m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):"POR COBRAR"));
+  L.push("=".repeat(W),lr("TOTAL",money(tot)),lr("Pago",m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):(m.web?"PAGADO EN LÍNEA":"POR COBRAR")));
   if(m.recibido!=null)L.push(lr("Recibido / Cambio",money(m.recibido)+" / "+money(m.cambio)));
   L.push("","","");
   return L.join("\n");
@@ -990,7 +994,7 @@ function comandaHTML(m){
    +'<div class="tipo'+(m.envio>0?' dom':'')+'">'+(m.envio>0?'A DOMICILIO':'MOSTRADOR')+' · '+esc(hora)+'</div>'
    +grupos+'<div class="hr"></div>'
    +row("TOTAL",money(tot),"tot")
-   +row("Pago",m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):"POR COBRAR","pay")
+   +row("Pago",m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):(m.web?"PAGADO EN LÍNEA":"POR COBRAR"),"pay")
    +(m.recibido!=null?row("Recibido / Cambio",money(m.recibido)+" / "+money(m.cambio),"pay"):'')
    +'<div style="height:14mm"></div>';
   return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comanda #'+esc(m.num||"")+'</title><style>'+css+'</style></head><body>'+body+'<script>window.addEventListener("afterprint",function(){setTimeout(function(){try{window.close();}catch(e){}},400);});window.addEventListener("load",function(){setTimeout(function(){try{window.print();}catch(e){}},300);});<\/script></body></html>';
@@ -1011,6 +1015,39 @@ function imprimirEn(w,html){
   imprimirHTML(html);
 }
 function imprimirComanda(m,w){imprimirEn(w,comandaHTML(m));}
+const autoOn=()=>{try{return localStorage.getItem("autoComanda")==="1";}catch(e){return false;}};
+const impresas=()=>{try{return JSON.parse(localStorage.getItem("comandasImp")||"[]");}catch(e){return [];}};
+const marcarImp=ids=>{try{localStorage.setItem("comandasImp",JSON.stringify(impresas().concat(ids).slice(-300)));}catch(e){}};
+function autoComandas(){
+  if(!autoOn())return;
+  const ya=impresas(),nuevas=movs.filter(m=>m.web&&m.tipo==="pedido"&&!ya.includes(m.id)).sort((a,b)=>a.ts-b.ts);
+  if(!nuevas.length)return;
+  marcarImp(nuevas.map(m=>m.id));
+  nuevas.forEach((m,i)=>setTimeout(()=>{toast("Nuevo pedido en línea #"+m.num);imprimirHTML(comandaHTML(m));},i*3000));
+}
+function alternarAuto(){
+  const on=!autoOn();
+  try{localStorage.setItem("autoComanda",on?"1":"0");}catch(e){toast("Este navegador no permite guardar el ajuste");return;}
+  if(on)marcarImp(movs.filter(m=>m.web).map(m=>m.id));
+  render();toast(on?"Este equipo imprimirá las comandas en línea":"Impresión automática apagada");
+}
+let _dispT=null,_dispUlt="",_movsListos=false;
+function calcularDisp(){
+  const stock={},uso={};
+  for(const c of CATS)for(const p of c.ps){
+    const u={};
+    for(const [i,q] of (R[p]||[])){if(SIN_CONTROL.has(i)||!(q>0))continue;u[i]=(u[i]||0)+(POLLO_PORC[i]?q*(1-POLLO_PORC[i].tol):q);}
+    if(!Object.keys(u).length)continue;
+    uso[p]=u;for(const i in u)stock[i]=Math.round(stockDe(i)*10000)/10000;
+  }
+  return {stock,uso};
+}
+function publicarDisp(){
+  if(!db||!_movsListos)return;
+  clearTimeout(_dispT);
+  _dispT=setTimeout(()=>{const d=calcularDisp(),s=JSON.stringify(d)+Math.max(0,...movs.filter(m=>m.web).map(m=>m.ts||0));if(s===_dispUlt)return;
+    db.doc("config/disponible").set({stock:d.stock,uso:d.uso,ts:Date.now()}).then(()=>{_dispUlt=s;}).catch(()=>{setSync("No se pudo avisar existencias a la página");});},2500);
+}
 function imprimirTicket(m,w){imprimirEn(w,ticketHTML(m,_logoSync,true));}
 async function guardarComanda(m){
   if(!downloads){toast("Guardar archivos no está disponible aquí");return;}
@@ -1032,7 +1069,7 @@ function mostrarComanda(m){
         its.map(i=>h("div",{style:"margin-top:6px;font-size:20px;font-weight:700"},"☐ "+i.q+" × "+i.p,i.o?h("div",{style:"padding-left:30px;font-size:16px;font-weight:600"},"» "+i.o):null)));}),
     hr(),
     h("div",{style:"display:flex;justify-content:space-between;font-size:20px;font-weight:800"},h("span",{},"TOTAL"),h("span",{},money(tot))),
-    h("div",{style:"display:flex;justify-content:space-between;font-size:15px"},h("span",{},"Pago"),h("span",{},m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):"POR COBRAR")),
+    h("div",{style:"display:flex;justify-content:space-between;font-size:15px"},h("span",{},"Pago"),h("span",{},m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):(m.web?"PAGADO EN LÍNEA":"POR COBRAR"))),
     m.recibido!=null?h("div",{style:"display:flex;justify-content:space-between;font-size:15px"},h("span",{},"Recibido / Cambio"),h("span",{},money(m.recibido)+" / "+money(m.cambio))):null);
   d.replaceChildren(t,h("div",{class:"noprint",style:"display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"},
     m.tipo==="venta"?h("button",{class:"btn alt full",onclick:()=>mostrarTicket(m)},"← Ticket del cliente"):null,
@@ -1089,7 +1126,7 @@ async function confirmarTransf(id){const m0=movs.find(x=>x.id===id);if(!m0)retur
 function descMov(m){
   if(m.tipo==="conteo")return "Conteo: "+m.insumo+" = "+qtyf(m.real)+(m.nota?" ("+m.nota+")":"");
   if(m.tipo==="preparacion")return "Preparación: "+m.ordenes+" órdenes de "+(m.producto==="alitas"?"alitas":"boneless")+(m.peso?" de "+Math.round(m.peso*1000)+" g":"");
-  if(m.tipo==="pedido")return "Pedido abierto #"+m.num+(m.nombre?" · "+m.nombre:"")+" · por cobrar "+money(totalPedido(m));
+  if(m.tipo==="pedido")return "Pedido abierto #"+m.num+(m.nombre?" · "+m.nombre:"")+(m.web?" · pagado en línea ":" · por cobrar ")+money(totalPedido(m));
   if(m.tipo==="consumo")return (m.cortesia?"Cortesía · ":"Consumo propio · ")+m.items.map(nmItem).join(", ");
   if(m.tipo==="venta")return (m.num?"#"+m.num+" ":"")+(m.nombre?m.nombre+" · ":"")+(m.pago==="Transferencia"&&!m.confirmada?"[POR CONFIRMAR] ":"")+"Venta "+money(m.items.reduce((s,i)=>s+i.q*i.precio,0))+(m.recibido!=null?" (paga "+money(m.recibido)+", cambio "+money(m.cambio)+")":"")+" · "+m.items.map(nmItem).join(", ")+(m.envio>0?" + envío "+money(m.envio):"")+" ("+m.pago+")";
   if(m.tipo==="compra")return "Compra: "+qtyf(m.cant)+" "+m.insumo+" por "+money(m.total);
@@ -1333,12 +1370,13 @@ async function iniciarDatos(){
     movs=s.docs.map(d=>JSON.parse(JSON.stringify(d.data())));
     if(!s.metadata.fromCache){clearTimeout(t);saved=true;setSync("Guardado");}
     render();
+    if(!s.metadata.fromCache){autoComandas();_movsListos=true;publicarDisp();}
   },e=>{clearTimeout(t);setSync("Error al leer datos ("+(e&&e.code||"?")+")");});
   db.doc("config/negocio").onSnapshot(s=>{if(s.exists){negocio=Object.assign(negocio,JSON.parse(JSON.stringify(s.data()||{})));if(!negocio.dir)negocio.dir="Ramos Arizpe, Coah.";}},()=>{});
-  db.doc("config/recetas").onSnapshot(s=>{if(s.exists){recetasCfg=JSON.parse(JSON.stringify(s.data()||{}));aplicarRecetas();render();}},()=>{});
+  db.doc("config/recetas").onSnapshot(s=>{if(s.exists){recetasCfg=JSON.parse(JSON.stringify(s.data()||{}));aplicarRecetas();render();publicarDisp();}},()=>{});
   db.doc("config/fotos").onSnapshot(s=>{if(s.exists){fotos=JSON.parse(JSON.stringify(s.data()||{}));render();}},()=>{});
   db.doc("config/insumos").onSnapshot(s=>{
-    if(s.exists){const d=JSON.parse(JSON.stringify(s.data()||{}));cfg={costos:d.costos||{},stock0:d.stock0||{},reorden:d.reorden||{},extra:d.extra||[]};render();}
+    if(s.exists){const d=JSON.parse(JSON.stringify(s.data()||{}));cfg={costos:d.costos||{},stock0:d.stock0||{},reorden:d.reorden||{},extra:d.extra||[]};render();publicarDisp();}
   },()=>{});
 }
 arrancarWeb();
