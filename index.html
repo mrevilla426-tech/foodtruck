@@ -745,7 +745,7 @@ function vVender(){
         return h("button",{class:"btn alt full",style:"display:flex;justify-content:space-between;align-items:center;text-align:left;margin-bottom:8px;gap:10px",onclick:()=>{abiertoId=m.id;pago="Efectivo";recibido="";envioOn=false;envioMonto="";cancelId=null;render();}},
           h("span",{},h("b",{style:"font-size:18px"},"#"+m.num+(m.nombre?" · "+m.nombre:"")),h("br"),h("small",{},m.items.reduce((x,i)=>x+i.q,0)+" productos · hace "+min+" min")),
           h("b",{style:"font-size:18px"},money(totalPedido(m))));})):h("p",{class:"muted"},"No hay pedidos abiertos.");
-      cuerpo=h("div",{},cuerpo,h("button",{id:"btn-auto",class:"btn alt full","aria-pressed":String(autoOn()),style:"margin-top:8px",onclick:alternarAuto},autoOn()?"🖨️ Comandas en línea: se imprimen aquí ✓":"🖨️ Imprimir comandas en línea en este equipo"));
+      cuerpo=h("div",{},cuerpo,h("button",{id:"btn-auto",class:"btn alt full","aria-pressed":String(autoOn()),style:"margin-top:8px",onclick:alternarAuto},autoOn()?"🖨️ Comandas en línea: se imprimen aquí ✓":"🖨️ Imprimir comandas en línea en este equipo"),h("button",{id:"btn-web",class:"btn full"+(webAbierta()?"":" alt"),style:"margin-top:8px",onclick:alternarWeb},webAbierta()?"🟢 Pedidos en línea ABIERTOS hoy (desde 5 p.m.) · Cerrar":"🔴 Pedidos en línea CERRADOS · Abrir hoy"));
     }
   }else if(n||editId){
     const cuenta=Object.values(ticket).reduce((x,y)=>x+y,0);
@@ -1024,6 +1024,13 @@ function autoComandas(){
   if(!nuevas.length)return;
   marcarImp(nuevas.map(m=>m.id));
   nuevas.forEach((m,i)=>setTimeout(()=>{toast("Nuevo pedido en línea #"+m.num);imprimirHTML(comandaHTML(m));},i*3000));
+}
+let webCfg=null;
+function webAbierta(){return !!(webCfg&&webCfg.abierto&&webCfg.dia===hoy());}
+function alternarWeb(){
+  const abrir=!webAbierta();
+  if(!confirm(abrir?"¿Abrir los pedidos en línea de hoy?":"¿Cerrar los pedidos en línea?"))return;
+  db.doc("config/web").set({abierto:abrir,dia:hoy(),ts:Date.now()}).catch(()=>toast("No se pudo cambiar. Revisa tu internet"));
 }
 function alternarAuto(){
   const on=!autoOn();
@@ -1372,6 +1379,7 @@ async function iniciarDatos(){
     render();
     if(!s.metadata.fromCache){autoComandas();_movsListos=true;publicarDisp();}
   },e=>{clearTimeout(t);setSync("Error al leer datos ("+(e&&e.code||"?")+")");});
+  db.doc("config/web").onSnapshot(s=>{webCfg=s.exists?s.data():null;render();},()=>{});
   db.doc("config/negocio").onSnapshot(s=>{if(s.exists){negocio=Object.assign(negocio,JSON.parse(JSON.stringify(s.data()||{})));if(!negocio.dir)negocio.dir="Ramos Arizpe, Coah.";}},()=>{});
   db.doc("config/recetas").onSnapshot(s=>{if(s.exists){recetasCfg=JSON.parse(JSON.stringify(s.data()||{}));aplicarRecetas();render();publicarDisp();}},()=>{});
   db.doc("config/fotos").onSnapshot(s=>{if(s.exists){fotos=JSON.parse(JSON.stringify(s.data()||{}));render();}},()=>{});
