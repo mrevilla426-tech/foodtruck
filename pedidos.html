@@ -44,6 +44,8 @@ label{display:block;font-weight:700;margin:10px 0 4px}
 .err{color:var(--red);font-weight:800;text-align:center}
 .opt{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;text-transform:uppercase}
 @media(prefers-reduced-motion:reduce){.card img{animation:none}}
+#estado.no{background:#c8161d;color:#fff;font-size:26px;line-height:1.3;font-weight:900;padding:20px 14px;border-radius:16px}
+body.cerrado #menu{opacity:.4;filter:grayscale(1)}
 </style>
 </head>
 <body>
@@ -183,7 +185,12 @@ function loop(cv){cancelAnimationFrame(raf);const still=matchMedia("(prefers-red
 /* ===== Existencias y número de pedido ===== */
 let disp={};
 const cargarDisp=()=>CFG.api?fetch(CFG.api+"/disponible").then(r=>r.json()).then(j=>{disp=j.q||{};pintarEstado(!!j.abierto);}).catch(()=>pintarEstado(false)):Promise.resolve();
-function pintarEstado(a){abierto=a;const e=$("#estado");e.hidden=false;e.textContent=a?"🟢 Estamos recibiendo pedidos":"🔴 Por ahora no estamos recibiendo pedidos en línea. Abrimos a las 5 p.m. los días de servicio.";}
+function pintarEstado(a){abierto=a;const e=$("#estado");e.hidden=false;e.classList.toggle("no",!a);document.body.classList.toggle("cerrado",!a);
+  if(a)e.textContent="🟢 Estamos recibiendo pedidos";
+  else{e.replaceChildren(h("span",{style:"display:block;font-size:40px"},"⛔ CERRADO"),h("span",{},"Por ahora no recibimos pedidos en línea. Abrimos a las 5 p.m. los días de servicio."));
+    document.querySelectorAll("dialog[open]").forEach(d=>d.close());}
+  save();}
+function cerradoAviso(){$("#estado").scrollIntoView({behavior:"smooth",block:"center"});}
 let abierto=!CFG.api;
 const hayMas=n=>disp[n]===undefined||cart.reduce((s,i)=>s+(i.data&&i.data.n===n?i.q:0),0)<disp[n];
 function agotado(n){
@@ -202,6 +209,7 @@ function verNumero(folio,intentos){
   });
 }
 function openProduct(prod){
+  if(!abierto){cerradoAviso();return;}
   if(!hayMas(prod.n)){agotado(prod.n);return;}
   const o={sin:[],salsas:[],deep:"",extra:[],papas:[],chiles:"",q:1};
   const d=$("#dp"),alas=prod.t==="bone"||prod.t==="wing",cv=h("canvas",{"aria-label":"Modelo giratorio de "+prod.n}),opts=h("div"),foot=h("div");
@@ -246,7 +254,7 @@ function add(prod,o,unit){
 }
 const total=()=>cart.reduce((s,i)=>s+i.p*i.q,0);
 function save(){try{localStorage.setItem("alas-cart",JSON.stringify(cart));}catch(e){}
-  const n=cart.reduce((s,i)=>s+i.q,0),b=$("#ver");b.disabled=!n;b.textContent=n?"Ver pedido ("+n+") · "+money(total()):"Tu pedido está vacío";}
+  const n=cart.reduce((s,i)=>s+i.q,0),b=$("#ver");b.disabled=!n||!abierto;b.textContent=!abierto?"Cerrado por ahora":n?"Ver pedido ("+n+") · "+money(total()):"Tu pedido está vacío";}
 
 /* ===== Horarios ===== */
 const mins=s=>{const [a,b]=s.split(":");return a*60+ +b;};
@@ -263,6 +271,7 @@ function slots(){
 }
 /* ===== Carrito y envío ===== */
 function openCart(){
+  if(!abierto){cerradoAviso();return;}
   const d=$("#dc");const pago="Transferencia";
   const nom=h("input",{id:"nom",autocomplete:"name"}),sel=h("select",{id:"hora"},slots().map(s=>h("option",{},s))),err=h("p",{class:"err"}),out=h("div");
   const lista=h("div"),pg=h("div",{class:"chips"});
@@ -305,6 +314,7 @@ function openCart(){
 }
 /* Menú: un solo icono por familia; si tiene varios tamaños, se eligen al tocarlo */
 function chooser(name,list){
+  if(!abierto){cerradoAviso();return;}
   const d=$("#dp");
   d.replaceChildren(h("h2",{},name),h("p",{class:"hint"},"Elige una opción"),
     ...list.map(p=>h("button",{class:"btn alt opt",onclick:()=>{d.close();openProduct(p);}},h("span",{},label(p)),h("span",{class:"pr"},money(p.p)))),
