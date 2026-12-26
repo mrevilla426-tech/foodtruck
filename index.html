@@ -963,7 +963,7 @@ function comandaTexto(m){
   const ctr=t=>" ".repeat(Math.max(0,Math.floor((W-t.length)/2)))+t;
   const lr=(a,b)=>{a=String(a);b=String(b);const sp=W-a.length-b.length;return sp>0?a+" ".repeat(sp)+b:a+" "+b;};
   const tot=m.items.reduce((a,i)=>a+i.q*i.precio,0)+(m.envio||0);
-  const L=[ctr("*** COMANDA ***"),m.editado?ctr("** MODIFICADO **"):"",ctr("PEDIDO #"+(m.num||"")),m.nombre?ctr(m.nombre.toUpperCase()):"",lr(hora,m.envio>0?"** DOMICILIO **":"MOSTRADOR"),"=".repeat(W)].filter(x=>x!=="");
+  const L=[ctr("*** COMANDA ***"),m.editado?ctr("** MODIFICADO **"):"",ctr("PEDIDO #"+(m.num||"")),m.nombre?ctr(m.nombre.toUpperCase()):"",lr(hora,m.envio>0?"** DOMICILIO **":m.web?"RECOGER":"MOSTRADOR"),"=".repeat(W)].filter(x=>x!=="");
   for(const gn of ["Plancha","Freidoras"]){
     const its=m.items.filter(i=>grupoDe(i.p)===gn);if(!its.length)continue;
     L.push(ctr("-- "+gn.toUpperCase()+" --"));
@@ -991,7 +991,7 @@ function comandaHTML(m){
    +'.tot{font-size:22px;font-weight:900}.pay{font-size:17px}@media screen{body{padding:12px}}';
   const body='<div class="top">COMANDA</div>'+(m.editado?'<div class="mod">** MODIFICADO **</div>':'')
    +'<div class="num">#'+esc(m.num||"")+'</div>'+(m.nombre?'<div class="cli">'+esc(m.nombre)+'</div>':'')
-   +'<div class="tipo'+(m.envio>0?' dom':'')+'">'+(m.envio>0?'A DOMICILIO':'MOSTRADOR')+' · '+esc(hora)+'</div>'
+   +'<div class="tipo'+(m.envio>0?' dom':'')+'">'+(m.envio>0?'A DOMICILIO':m.web?'RECOGER':'MOSTRADOR')+' · '+esc(hora)+'</div>'
    +grupos+'<div class="hr"></div>'
    +row("TOTAL",money(tot),"tot")
    +row("Pago",m.pago?m.pago+(m.pago==="Transferencia"&&!m.confirmada?" (por confirmar)":""):(m.web?"PAGADO EN LÍNEA":"POR COBRAR"),"pay")
@@ -1070,7 +1070,7 @@ function mostrarComanda(m){
     h("div",{style:"text-align:center;font-weight:800;font-size:16px;letter-spacing:.1em"},"COMANDA"),m.editado?h("div",{style:"text-align:center;font-weight:800;color:#c0392b"},"MODIFICADO"):null,
     h("div",{style:"text-align:center;font-weight:800;font-size:40px;line-height:1.1"},"#"+(m.num||"")),
     m.nombre?h("div",{style:"text-align:center;font-weight:700;font-size:22px"},m.nombre):null,
-    h("div",{style:"display:flex;justify-content:space-between;font-size:15px;margin-top:4px"},h("span",{},hora),h("b",{},m.envio>0?"A DOMICILIO":"Mostrador")),
+    h("div",{style:"display:flex;justify-content:space-between;font-size:15px;margin-top:4px"},h("span",{},hora),h("b",{},m.envio>0?"A DOMICILIO":m.web?"RECOGER":"Mostrador")),
     ["Plancha","Freidoras"].map(gn=>{const its=m.items.filter(i=>grupoDe(i.p)===gn);if(!its.length)return null;
       return h("div",{},hr(),h("div",{style:"text-align:center;font-weight:800;letter-spacing:.08em"},gn.toUpperCase()),
         its.map(i=>h("div",{style:"margin-top:6px;font-size:20px;font-weight:700"},"☐ "+i.q+" × "+i.p,i.o?h("div",{style:"padding-left:30px;font-size:16px;font-weight:600"},"» "+i.o):null)));}),
