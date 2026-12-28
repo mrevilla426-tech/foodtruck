@@ -745,7 +745,7 @@ function vVender(){
         return h("button",{class:"btn alt full",style:"display:flex;justify-content:space-between;align-items:center;text-align:left;margin-bottom:8px;gap:10px",onclick:()=>{abiertoId=m.id;pago="Efectivo";recibido="";envioOn=false;envioMonto="";cancelId=null;render();}},
           h("span",{},h("b",{style:"font-size:18px"},"#"+m.num+(m.nombre?" · "+m.nombre:"")),h("br"),h("small",{},m.items.reduce((x,i)=>x+i.q,0)+" productos · hace "+min+" min")),
           h("b",{style:"font-size:18px"},money(totalPedido(m))));})):h("p",{class:"muted"},"No hay pedidos abiertos.");
-      cuerpo=h("div",{},cuerpo,h("button",{id:"btn-auto",class:"btn alt full","aria-pressed":String(autoOn()),style:"margin-top:8px",onclick:alternarAuto},autoOn()?"🖨️ Comandas en línea: se imprimen aquí ✓":"🖨️ Imprimir comandas en línea en este equipo"),h("button",{id:"btn-web",class:"btn full"+(webAbierta()?"":" alt"),style:"margin-top:8px",onclick:alternarWeb},webAbierta()?"🟢 Pedidos en línea ABIERTOS hoy (desde 5 p.m.) · Cerrar":"🔴 Pedidos en línea CERRADOS · Abrir hoy"));
+      cuerpo=h("div",{},cuerpo,h("button",{id:"btn-auto",class:"btn alt full","aria-pressed":String(autoOn()),style:"margin-top:8px",onclick:alternarAuto},autoOn()?"🖨️ Comandas en línea: se imprimen aquí ✓":"🖨️ Imprimir comandas en línea en este equipo"),h("button",{id:"btn-sonido",class:"btn alt full","aria-pressed":String(sonidoOn()),style:"margin-top:8px",onclick:alternarSonido},sonidoOn()?"🔔 Sonido de pedidos en línea ACTIVADO ✓":"🔕 Sonido apagado · Activar"),h("button",{id:"btn-web",class:"btn full"+(webAbierta()?"":" alt"),style:"margin-top:8px",onclick:alternarWeb},webAbierta()?"🟢 Pedidos en línea ABIERTOS hoy (desde 5 p.m.) · Cerrar":"🔴 Pedidos en línea CERRADOS · Abrir hoy"));
     }
   }else if(n||editId){
     const cuenta=Object.values(ticket).reduce((x,y)=>x+y,0);
@@ -1024,6 +1024,35 @@ function autoComandas(){
   if(!nuevas.length)return;
   marcarImp(nuevas.map(m=>m.id));
   nuevas.forEach((m,i)=>setTimeout(()=>{toast("Nuevo pedido en línea #"+m.num);imprimirHTML(comandaHTML(m));},i*3000));
+}
+/* ===== Sonido al llegar un pedido en línea ===== */
+const sonidoOn=()=>{try{return localStorage.getItem("sonidoPedidos")!=="0";}catch(e){return true;}};
+let _ac=null,_luz=null;
+function audio(){try{_ac=_ac||new (window.AudioContext||window.webkitAudioContext)();if(_ac.state!=="running")_ac.resume().catch(()=>{});}catch(e){}return _ac;}
+async function pantallaDespierta(){ // con la pantalla apagada el celular no puede sonar
+  try{if(sonidoOn()&&navigator.wakeLock&&document.visibilityState==="visible"&&(!_luz||_luz.released))_luz=await navigator.wakeLock.request("screen");}catch(e){}
+}
+["pointerdown","keydown"].forEach(ev=>document.addEventListener(ev,()=>{if(sonidoOn()){audio();pantallaDespierta();}},{passive:true}));
+document.addEventListener("visibilitychange",pantallaDespierta);
+function campana(){
+  const c=audio();if(!c)return;
+  for(let v=0;v<3;v++)[[988,0],[1319,.22]].forEach(([f,d])=>{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+v*.9+d;
+    o.type="square";o.frequency.value=f;g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.5);});
+  try{navigator.vibrate&&navigator.vibrate([300,150,300,150,300]);}catch(e){}
+}
+function avisarNuevos(){
+  let ya=[];try{ya=JSON.parse(localStorage.getItem("pedidosSonados")||"[]");}catch(e){}
+  const nuevas=movs.filter(m=>m.web&&m.tipo==="pedido"&&!ya.includes(m.id));
+  if(!nuevas.length)return;
+  try{localStorage.setItem("pedidosSonados",JSON.stringify(ya.concat(nuevas.map(m=>m.id)).slice(-300)));}catch(e){}
+  if(!sonidoOn())return;
+  campana();toast("🔔 Nuevo pedido en línea #"+nuevas.map(m=>m.num).join(", #"));
+}
+function alternarSonido(){
+  const on=!sonidoOn();
+  try{localStorage.setItem("sonidoPedidos",on?"1":"0");}catch(e){toast("Este navegador no permite guardar el ajuste");return;}
+  if(on){campana();pantallaDespierta();}else if(_luz){_luz.release().catch(()=>{});}
+  render();toast(on?"Sonido activado en este equipo":"Sonido apagado");
 }
 let webCfg=null;
 function webAbierta(){return !!(webCfg&&webCfg.abierto&&webCfg.dia===hoy());}
@@ -1377,7 +1406,7 @@ async function iniciarDatos(){
     movs=s.docs.map(d=>JSON.parse(JSON.stringify(d.data())));
     if(!s.metadata.fromCache){clearTimeout(t);saved=true;setSync("Guardado");}
     render();
-    if(!s.metadata.fromCache){autoComandas();_movsListos=true;publicarDisp();}
+    if(!s.metadata.fromCache){avisarNuevos();autoComandas();_movsListos=true;publicarDisp();}
   },e=>{clearTimeout(t);setSync("Error al leer datos ("+(e&&e.code||"?")+")");});
   db.doc("config/web").onSnapshot(s=>{webCfg=s.exists?s.data():null;render();},()=>{});
   db.doc("config/negocio").onSnapshot(s=>{if(s.exists){negocio=Object.assign(negocio,JSON.parse(JSON.stringify(s.data()||{})));if(!negocio.dir)negocio.dir="Ramos Arizpe, Coah.";}},()=>{});
