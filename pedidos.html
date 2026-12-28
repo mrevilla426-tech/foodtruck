@@ -281,7 +281,7 @@ function openCart(){
       h("button",{class:"q","aria-label":"Quitar uno",onclick:()=>{if(--i.q<1)cart.splice(ix,1);save();out.replaceChildren();paint();}},"−"),h("b",{},i.q),
       h("button",{class:"q","aria-label":"Agregar uno",onclick:()=>{if(i.data&&!hayMas(i.data.n)){agotado(i.data.n);return;}i.q++;save();out.replaceChildren();paint();}},"+"),h("b",{},money(i.p*i.q)))),
       h("h2",{style:"margin-top:10px"},"Total "+money(total())));
-    pg.replaceChildren(...(CFG.api?[h("button",{class:"chip","aria-pressed":"true"},"Tarjeta o transferencia")]:[h("button",{class:"chip","aria-pressed":"true"},pago),
+    pg.replaceChildren(...(CFG.api?[h("button",{class:"chip","aria-pressed":"true"},"Paga con Mercado Pago")]:[h("button",{class:"chip","aria-pressed":"true"},pago),
       h("button",{class:"chip",disabled:true,style:"opacity:.5"},"Tarjeta (próximamente)")]));
   }
   async function pagar(){
