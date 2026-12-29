@@ -288,7 +288,7 @@ function openCart(){
     out.replaceChildren(h("p",{class:"hint"},"Preparando tu pago…"));
     try{
       const r=await fetch(CFG.api+"/pedido",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nombre:nom.value,hora:sel.value,cart:cart.map(i=>({...i.data,q:i.q}))})});
-      const j=await r.json();if(j.cerrado){pintarEstado(false);out.replaceChildren(h("p",{class:"err"},"Por ahora no estamos recibiendo pedidos en línea"));return;}if(j.agotado){await cargarDisp();out.replaceChildren();agotado(j.agotado.join(", "));return;}
+      const j=await r.json();if(j.cerrado){pintarEstado(false);out.replaceChildren(h("p",{class:"err"},"Por ahora no estamos recibiendo pedidos en línea"));return;}if(j.limite){out.replaceChildren(h("p",{class:"err"},"Tienes pedidos sin pagar o es un pedido muy grande. Paga el pendiente, espera 10 minutos o escríbenos por WhatsApp."));return;}if(j.agotado){await cargarDisp();out.replaceChildren();agotado(j.agotado.join(", "));return;}
       if(!r.ok||!j.url)throw 0;
       try{localStorage.setItem("alas-pedido",JSON.stringify({folio:j.folio,ts:Date.now()}));}catch(e){}
       out.replaceChildren(h("a",{class:"btn",href:j.url},"Pagar "+money(j.total)+" en Mercado Pago"),h("p",{class:"hint"},"Tu número de pedido: "+j.folio));
