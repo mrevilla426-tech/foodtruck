@@ -193,6 +193,8 @@ function pintarEstado(a){abierto=a;const e=$("#estado");e.hidden=false;e.classLi
 function cerradoAviso(){$("#estado").scrollIntoView({behavior:"smooth",block:"center"});}
 let abierto=!CFG.api;
 const hayMas=n=>disp[n]===undefined||cart.reduce((s,i)=>s+(i.data&&i.data.n===n?i.q:0),0)<disp[n];
+const llevaQueso=(n,d)=>n==="Papas"?d.c.includes("Queso"):n==="Salchipapas"&&!d.sin.includes("Queso");
+const hayQueso=()=>disp["Con queso"]===undefined||cart.reduce((s,i)=>s+(i.data&&llevaQueso(i.data.n,i.data)?i.q:0),0)<disp["Con queso"];
 function agotado(n){
   const d=h("dialog",{},h("h2",{},"Uupss, se agotó el producto"),n?h("p",{class:"hint"},n):null,h("button",{class:"btn",onclick:()=>{d.close();d.remove();}},"Entendido"));
   document.body.append(d);d.showModal();
@@ -228,11 +230,15 @@ function openProduct(prod){
       if(!o.salsas.length)k.push(chips("Deep incluido (opcional)",DEEPS,x=>o.deep===x,x=>o.deep=o.deep===x?"":x));
     }
     if(prod.n==="Deep extra")k.push(chips("¿De qué salsa?",DEEPS,x=>o.deep===x,x=>o.deep=x));
-    if(prod.t==="papas")k.push(chips("Tus papas",["Queso","Tocino","Limón pepper"],x=>o.papas.includes(x),x=>tog(o.papas,x)));
-    if(prod.sin.length)k.push(chips("Toca lo que NO quieres",prod.sin.filter(x=>x!=="Chiles"),x=>o.sin.includes(x),x=>tog(o.sin,x),"no"));
+    if(prod.t==="papas")k.push(chips("Tus papas",["Queso","Tocino","Limón pepper"],x=>o.papas.includes(x),x=>{if(x==="Queso"&&!o.papas.includes(x)&&!hayQueso()){agotado("Queso para papas");return;}tog(o.papas,x);}));
+    if(prod.sin.length)k.push(chips("Toca lo que NO quieres",prod.sin.filter(x=>x!=="Chiles"),x=>o.sin.includes(x),x=>{if(prod.n==="Salchipapas"&&x==="Queso"&&o.sin.includes(x)&&!hayQueso()){agotado("Queso para papas");return;}tog(o.sin,x);},"no"));
     if(prod.sin.includes("Chiles")){if(!o.chiles&&!o.sin.includes("Chiles"))o.sin.push("Chiles");
       k.push(chips("Chiles",["Sin chiles","En escabeche","Toreados"],x=>(o.chiles||"Sin chiles")===x,x=>{o.chiles=x==="Sin chiles"?"":x;o.sin=o.sin.filter(v=>v!=="Chiles");if(!o.chiles)o.sin.push("Chiles");current=scene(prod,o);}));current=scene(prod,o);}
     if(alas)k.push(chips("Deep extra (+$10 c/u)",DEEPS,x=>o.extra.includes(x),x=>tog(o.extra,x)));
+    if(!hayQueso()){ // sin queso: las papas no lo ofrecen y las salchipapas salen sin él
+      if(prod.n==="Salchipapas"&&!o.sin.includes("Queso")){o.sin.push("Queso");return paint();}
+      if(prod.n==="Papas"||prod.n==="Salchipapas")k.push(h("p",{class:"err"},"Se agotó el queso para papas"));
+    }
     opts.replaceChildren(...k.flat());
     const unit=prod.p+o.extra.length*10;
     foot.replaceChildren(h("button",{class:"btn",disabled:prod.n==="Deep extra"&&!o.deep,onclick:()=>{add(prod,o,unit);d.close();}},"Agregar · "+money(unit)));
@@ -279,7 +285,7 @@ function openCart(){
     if(!cart.length){d.close();return;}
     lista.replaceChildren(...cart.map((i,ix)=>h("div",{class:"row"},h("div",{class:"l"},h("b",{},i.n),h("small",{},i.o)),
       h("button",{class:"q","aria-label":"Quitar uno",onclick:()=>{if(--i.q<1)cart.splice(ix,1);save();out.replaceChildren();paint();}},"−"),h("b",{},i.q),
-      h("button",{class:"q","aria-label":"Agregar uno",onclick:()=>{if(i.data&&!hayMas(i.data.n)){agotado(i.data.n);return;}i.q++;save();out.replaceChildren();paint();}},"+"),h("b",{},money(i.p*i.q)))),
+      h("button",{class:"q","aria-label":"Agregar uno",onclick:()=>{if(i.data&&!hayMas(i.data.n)){agotado(i.data.n);return;}if(i.data&&llevaQueso(i.data.n,i.data)&&!hayQueso()){agotado("Queso para papas");return;}i.q++;save();out.replaceChildren();paint();}},"+"),h("b",{},money(i.p*i.q)))),
       h("h2",{style:"margin-top:10px"},"Total "+money(total())));
     pg.replaceChildren(...(CFG.api?[h("button",{class:"chip","aria-pressed":"true"},"Paga con Mercado Pago")]:[h("button",{class:"chip","aria-pressed":"true"},pago),
       h("button",{class:"chip",disabled:true,style:"opacity:.5"},"Tarjeta (próximamente)")]));

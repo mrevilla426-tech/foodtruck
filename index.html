@@ -1068,14 +1068,18 @@ function alternarAuto(){
   render();toast(on?"Este equipo imprimirá las comandas en línea":"Impresión automática apagada");
 }
 let _dispT=null,_dispUlt="",_movsListos=false;
+/* Solo lo que está aquí agota un producto en la página; lo demás (salsas, verduras, desechables…) no la detiene */
+const INDISPENSABLES=new Set(["Pan bimbollos","Pan hotdog jumbo (Wonder)","Pan hotdog chico","Bolillo","Tortilla de harina","Carne de arrachera","Pierna de puerco","Salchicha jumbo (pavo o roja)","Salchicha roja mediana","Salchicha chica","Pollo para boneles","Alitas","Órdenes de boneless","Órdenes de alitas","Papa cruda","Refresco 400 ml"]);
 function calcularDisp(){
   const stock={},uso={};
   for(const c of CATS)for(const p of c.ps){
     const u={};
-    for(const [i,q] of (R[p]||[])){if(SIN_CONTROL.has(i)||!(q>0))continue;u[i]=(u[i]||0)+(POLLO_PORC[i]?q*(1-POLLO_PORC[i].tol):q);}
+    for(const [i,q] of (R[p]||[])){if(!INDISPENSABLES.has(i)||!(q>0))continue;u[i]=(u[i]||0)+(POLLO_PORC[i]?q*(1-POLLO_PORC[i].tol):q);}
     if(!Object.keys(u).length)continue;
     uso[p]=u;for(const i in u)stock[i]=Math.round(stockDe(i)*10000)/10000;
   }
+  // el queso de las papas solo cuenta si el pedido lo lleva (lo revisa el servidor)
+  uso["Con queso"]={"Queso para papas":.1};stock["Queso para papas"]=Math.round(stockDe("Queso para papas")*10000)/10000;
   return {stock,uso};
 }
 function publicarDisp(){
